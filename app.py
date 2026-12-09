@@ -2,6 +2,7 @@ import streamlit as st
 import streamlit.components.v1 as components
 import pandas as pd
 from datetime import datetime
+from zoneinfo import ZoneInfo
 import time
 import io
 import re
@@ -32,8 +33,8 @@ CLEAN_STATUS_OPTIONS = ["Not Completed", "Completed", "N/A"]
 # until these are filled in.
 REQUIRED_META = ["Work Order No.", "Task Card No.", "Crew", "Down Time", "A/C Registration"]
 META_HINTS = {
-    "Crew": "e.g. 2 (use 0 if not applicable)",
-    "Down Time": "e.g. 4 hrs (use 0 if not applicable)",
+    "Crew": "Enter number of crew members (minimum 1)",
+    "Down Time": "Enter the planned/recorded down time at job start",
     "A/C Registration": "e.g. PK-GLV",
 }
 REG_PATTERN = r"^PK-[A-Z]{3}$"
@@ -52,6 +53,10 @@ OPERATORS = ["Citilink Indonesia", "Garuda Indonesia", "Batik Air", "Other / Thi
 # ============================================================================
 # 2. CHECKLIST ITEM BUILDERS
 # ============================================================================
+def now_jakarta():
+    """Return current local time in the company operating time zone (WIB)."""
+    return datetime.now(ZoneInfo("Asia/Jakarta"))
+
 def ck(code, skill, desc, status_options=None):
     return {"kind": "check", "code": code, "skill": skill, "desc": desc,
             "status_options": status_options or STATUS_OPTIONS}
@@ -148,7 +153,7 @@ JOB_CARDS = {
                 tbl("LG-ACC", "FNC", "Accumulator Pressure & Temperature (psi / degC)",
                     columns=["G Hyd - Pressure", "G Hyd - Temp", "B Hyd - Pressure", "B Hyd - Temp",
                              "Y Hyd - Pressure", "Y Hyd - Temp", "Brake Acc - Pressure", "Brake Acc - Temp"],
-                    rows=["Before", "After"], required_rows=["Before"]),
+                    rows=["Before", "After"], required_rows=["Before", "After"]),
                 ck("LG-04", "GVI", "Check NLG and MLG shock struts for leaks; wipe exposed surfaces with a cloth moistened with MIL-PRF-5606 hydraulic fluid, then dry."),
                 ck("LG-05", "GVI", "Confirm the RAT is in the stowed position with doors closed."),
             ]},
@@ -163,7 +168,7 @@ JOB_CARDS = {
                 ck("LG-08", "FNC", "Inspect/check tire pressure (MP 3241002003, ref. AMM 324100-210-003). Inflate with nitrogen only (AD 87-08-09). Record pressure before and after recharging in the table below; readings are for loaded tires (aircraft weight on wheels)."),
                 tbl("LG-TIRE", "FNC", "Tire Pressure (psi) - Before / After Inflation",
                     columns=["NLG - LH", "NLG - RH", "MLG - 1", "MLG - 2", "MLG - 3", "MLG - 4"],
-                    rows=["Before Inflation", "After Inflation"], required_rows=["Before Inflation"],
+                    rows=["Before Inflation", "After Inflation"], required_rows=["Before Inflation", "After Inflation"],
                     unit_note="Normal range reference (loaded): NLG 178-187 psi, MLG 209-219 psi."),
             ]},
             {"no": 11, "title": "Placard and Marking - Nose Gear", "icon": "wheel", "items": [
@@ -712,7 +717,7 @@ def render_item(item):
         complete = val not in ("Not Inspected", "Not Completed")
 
         if complete and code not in st.session_state.completed_at:
-            st.session_state.completed_at[code] = datetime.now().strftime("%H:%M:%S")
+            st.session_state.completed_at[code] = now_jakarta().strftime("%H:%M:%S")
         elif not complete:
             st.session_state.completed_at.pop(code, None)
 
@@ -1230,10 +1235,19 @@ if st.session_state.step == 0:
                "Cabin Standard Check, Daily Interior Cleaning and Emergency Equipment Checklist are simulated templates.")
 
     # ---- Validate the header fields that are most often left blank ----
+    st.caption("Crew must be a whole number of at least 1. Down Time is entered at the start of the job, consistent with the physical A320 Weekly Check header.")
     problems = []
     for _k in REQUIRED_META:
         if not str(st.session_state.card_meta.get(_k, "")).strip():
             problems.append(f"{_k} is required")
+    _crew_raw = str(st.session_state.card_meta.get("Crew", "")).strip()
+    if _crew_raw:
+        try:
+            _crew_count = int(_crew_raw)
+            if _crew_count < 1:
+                problems.append("Crew must be at least 1 person")
+        except ValueError:
+            problems.append("Crew must be entered as a whole number (minimum 1)")
     _reg = str(st.session_state.card_meta.get("A/C Registration", "")).strip().upper()
     if _reg and not re.match(REG_PATTERN, _reg):
         problems.append("A/C Registration must use the format PK-XXX (e.g. PK-GLV)")
@@ -1342,7 +1356,7 @@ elif st.session_state.step == 2:
         station_final = st.text_input("Station", value=st.session_state.station_final, key="station_final_input")
         st.session_state.station_final = station_final
     with c2:
-        st.text_input("Date / Time", value=datetime.now().strftime("%d %b %Y | %H:%M WIB"), disabled=True)
+        st.text_input("Date / Time", value=now_jakarta().strftime("%d %b %Y | %H:%M WIB"), disabled=True)
 
     st.markdown("**Digital sign-off** — enter your GMF employee PIN in place of a wet-ink signature. The PIN automatically confirms your identity and licensing details.")
     st.caption("Simulation: the PIN directory and certifying staff are sample data, not connected to any GMF system.")
@@ -1391,9 +1405,9 @@ elif st.session_state.step == 2:
         if st.button("Submit &amp; Release", use_container_width=True, type="primary", disabled=not can_submit):
             with st.spinner("Processing (simulation)..."):
                 time.sleep(1.4)
-            st.session_state.submitted_at = datetime.now()
+            st.session_state.submitted_at = now_jakarta()
             st.session_state.staff_snapshot = staff
-            st.session_state.crs_number = f"{staff['auth_no']}-{datetime.now().strftime('%y%m%d%H%M')}"
+            st.session_state.crs_number = f"{staff['auth_no']}-{now_jakarta().strftime('%y%m%d%H%M')}"
             st.session_state.step = 3
             st.session_state.scroll_top = True
             st.rerun()
