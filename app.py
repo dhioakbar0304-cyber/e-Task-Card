@@ -717,7 +717,7 @@ def render_item(item):
         complete = val not in ("Not Inspected", "Not Completed")
 
         if complete and code not in st.session_state.completed_at:
-            st.session_state.completed_at[code] = now_jakarta().strftime("%H:%M:%S")
+            st.session_state.completed_at[code] = now_jakarta().strftime("%H:%M:%S WIB")
         elif not complete:
             st.session_state.completed_at.pop(code, None)
 
@@ -1489,7 +1489,7 @@ elif st.session_state.step == 3:
             "Crew": _meta.get("Crew", ""),
             "Down Time": _meta.get("Down Time", ""),
             "PASS/Completed": _pass, "FAIL": _fail, "N/A": _na, "Findings": _finds,
-            "Released": st.session_state.submitted_at.strftime("%d %b %Y %H:%M"),
+            "Released": st.session_state.submitted_at.strftime("%d %b %Y %H:%M WIB"),
         })
         st.session_state.last_registered = st.session_state.crs_number
 
