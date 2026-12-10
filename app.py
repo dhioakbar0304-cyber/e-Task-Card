@@ -31,10 +31,10 @@ CLEAN_STATUS_OPTIONS = ["Not Completed", "Completed", "N/A"]
 # Header fields that were most often left blank on paper task cards
 # (see Chapter III analysis). The prototype refuses to start an inspection
 # until these are filled in.
-REQUIRED_META = ["Work Order No.", "Task Card No.", "Crew", "Down Time", "A/C Registration"]
+REQUIRED_META = ["Work Order No.", "Task Card No.", "Crew", "A/C Registration"]
 META_HINTS = {
     "Crew": "Enter number of crew members (minimum 1)",
-    "Down Time": "Enter the planned/recorded down time at job start",
+    "Down Time": "Enter Down Time during Authorization & Release (minimum 1)",
     "A/C Registration": "e.g. PK-GLV",
 }
 REG_PATTERN = r"^PK-[A-Z]{3}$"
@@ -1216,7 +1216,7 @@ if st.session_state.step == 0:
     st.session_state.card_meta["Operator"] = operator
 
     # Render sisanya sebagai Text Input yang BISA DIEDIT (disabled=False/dihapus)
-    meta_items = [(k, v) for k, v in st.session_state.card_meta.items() if k != "Operator"]
+    meta_items = [(k, v) for k, v in st.session_state.card_meta.items() if k not in ("Operator", "Down Time")]
     cols = st.columns(2)
     half = (len(meta_items) + 1) // 2
     
@@ -1235,7 +1235,7 @@ if st.session_state.step == 0:
                "Cabin Standard Check, Daily Interior Cleaning and Emergency Equipment Checklist are simulated templates.")
 
     # ---- Validate the header fields that are most often left blank ----
-    st.caption("Crew must be a whole number of at least 1. Down Time is entered at the start of the job, consistent with the physical A320 Weekly Check header.")
+    st.caption("Crew must be a whole number of at least 1. Down Time is completed during Authorization & Release and must be at least 1.")
     problems = []
     for _k in REQUIRED_META:
         if not str(st.session_state.card_meta.get(_k, "")).strip():
@@ -1358,6 +1358,22 @@ elif st.session_state.step == 2:
     with c2:
         st.text_input("Date / Time", value=now_jakarta().strftime("%d %b %Y | %H:%M WIB"), disabled=True)
 
+    down_time_value = st.text_input(
+        "Down Time (minimum 1)",
+        value=str(st.session_state.card_meta.get("Down Time", "")),
+        key="authorization_down_time",
+        help="Enter the Down Time value at the Authorization & Release stage."
+    )
+    st.session_state.card_meta["Down Time"] = down_time_value.strip()
+    down_time_valid = False
+    try:
+        _down_time_number = float(down_time_value.strip())
+        down_time_valid = 1 <= _down_time_number < float("inf")
+    except (TypeError, ValueError):
+        down_time_valid = False
+    if not down_time_valid:
+        st.warning("Down Time is required and must be a number of at least 1.")
+
     st.markdown("**Digital sign-off** — enter your GMF employee PIN in place of a wet-ink signature. The PIN automatically confirms your identity and licensing details.")
     st.caption("Simulation: the PIN directory and certifying staff are sample data, not connected to any GMF system.")
     pin_input = st.text_input("Certifying Staff PIN (demo: 1234 or 5678)", type="password", max_chars=4,
@@ -1392,7 +1408,7 @@ elif st.session_state.step == 2:
         )
     st.markdown('</div>', unsafe_allow_html=True)
 
-    can_submit = staff is not None and declaration
+    can_submit = staff is not None and declaration and down_time_valid
 
     col_back, col_submit = st.columns(2)
     with col_back:
